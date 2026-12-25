@@ -115,7 +115,11 @@ EOF
   exit 1
 fi
 DOCKER_BIN="$CLI_OK"
-echo "  容器引擎: ${DOCKER_HOST:-默认}  (客户端: $DOCKER_BIN)"
+ENGINE="docker"
+case "${DOCKER_HOST:-}" in
+  *kiri*) ENGINE="kiri" ;;
+esac
+echo "  容器引擎: ${DOCKER_HOST:-默认}  (客户端: $DOCKER_BIN, $ENGINE)"
 "$DOCKER_BIN" compose version >/dev/null 2>&1 \
   || die "需要 Docker Compose v2 (docker compose)"
 echo "  compose: $("$DOCKER_BIN" compose version --short 2>/dev/null)"
@@ -203,16 +207,25 @@ if [ "$INSTALL_SYSTEMD" = "1" ] && [ -d "$UNITDIR" ] && command -v systemctl >/d
   # Rewriting only the path would leave STACK_DIR at its built-in default
   # (/opt/ha-stack), so the scripts would operate on the wrong directory
   # when the stack is installed somewhere else.
-  for unit in ha-stack-watch ha-stack-kiri; do
+  # The two main units are mutually exclusive (Conflicts=): install only
+  # the one for the engine that answered during detection.
+  main_unit="ha-stack"
+  [ "$ENGINE" = "kiri" ] && main_unit="ha-stack-kiri"
+  for unit in ha-stack-watch "$main_unit"; do
     rewrite_unit "$REPO_DIR/systemd/$unit.service" "$UNITDIR/$unit.service"
   done
-  echo "  已写入 $UNITDIR/ha-stack-watch.service, ha-stack-kiri.service"
-  echo "  （STACK_DIR=$STACK_DIR）"
+  echo "  已写入 $UNITDIR/ha-stack-watch.service, $main_unit.service"
+  echo "  （STACK_DIR=$STACK_DIR, 引擎=$ENGINE）"
   systemctl --user daemon-reload
   if systemctl --user enable ha-stack-watch.service 2>/dev/null; then
     echo "  ha-stack-watch.service 已启用（自动回落监控）"
   else
     warn "无法启用 ha-stack-watch.service（可稍后手动处理）"
+  fi
+  if systemctl --user enable "$main_unit.service" 2>/dev/null; then
+    echo "  $main_unit.service 已启用（$ENGINE 引擎自启）"
+  else
+    warn "无法启用 $main_unit.service（可稍后手动处理）"
   fi
 fi
 

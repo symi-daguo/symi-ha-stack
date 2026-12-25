@@ -19,7 +19,7 @@ name: ha-stack
 
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.11.1
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3
     container_name: ${CONTAINER_PREFIX}homeassistant
     hostname: home-assistant
     restart: unless-stopped
@@ -62,7 +62,8 @@ services:
         max-file: "3"
 
   mosquitto:
-    image: eclipse-mosquitto:2.0
+    # 2.0.23: fixes CVE-2026-126708 / 126763 / 130491 (2.0.22 and earlier).
+    image: eclipse-mosquitto:2.0.23
     container_name: ${CONTAINER_PREFIX}mosquitto
     hostname: mosquitto
     restart: unless-stopped
@@ -99,7 +100,9 @@ services:
         max-file: "3"
 
   nodered:
-    image: nodered/node-red:latest
+    # Pinned, not latest: a later unreviewed Node-RED major can break flows
+    # and stored credentials. 5.0.12 is the upstream stable line as of 2026-12.
+    image: nodered/node-red:5.0.12
     container_name: ${CONTAINER_PREFIX}nodered
     hostname: nodered
     restart: unless-stopped
@@ -132,7 +135,8 @@ services:
 
   matter-hub:
     # 上游官方镜像（https://github.com/riddix/home-assistant-matter-hub）
-    # 稳定版 1.7.x 已支持 --mdns-network-interface / --mdns-strip-global-ipv6。
+    # --mdns-network-interface is supported in this 1.7.x line; the
+    # --mdns-strip-global-ipv6 flag is NOT in the published 1.x / 2.0.7 images.
     image: ghcr.io/riddix/home-assistant-matter-hub:${MATTER_HUB_VERSION:-1.7.18}
     container_name: ${CONTAINER_PREFIX}matter-hub
     hostname: matter-hub

@@ -59,6 +59,9 @@ ExecStartPre=/bin/sh -c 'for i in $(seq 1 90); do ip route show default 2>/dev/n
 # take the engine down.
 ExecStartPost=-/bin/sh -c '[ "$$(readlink /run/docker.sock)" = /run/kiri/docker.sock ] || [ -e /run/docker.sock ] || [ -L /run/docker.sock ] || ln -s /run/kiri/docker.sock /run/docker.sock'
 ExecStopPost=-/bin/sh -c '[ "$$(readlink /run/docker.sock)" != /run/kiri/docker.sock ] || rm -f /run/docker.sock'
+# Install / remove the kiri+ FORWARD rules (see scripts/kiri-forward.sh).
+ExecStartPost=-/bin/bash /opt/ha-stack/scripts/kiri-forward.sh apply
+ExecStopPost=-/bin/bash /opt/ha-stack/scripts/kiri-forward.sh remove
 
 RuntimeDirectory=kiri
 # 0755: members of kiri reach the socket (itself 0660 root:kiri) through it.

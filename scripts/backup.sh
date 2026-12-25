@@ -4,6 +4,7 @@
 #   ./backup.sh                 # back up into $STACK_DIR/backup/
 #   ./backup.sh /mnt/nas/ha     # back up somewhere else
 #   ./backup.sh --keep 14       # keep the 14 most recent archives
+#   ./backup.sh /mnt/nas/ha --keep 14   # destination and --keep anywhere
 #
 # What is backed up
 # -----------------
@@ -23,18 +24,23 @@
 set -euo pipefail
 
 STACK_DIR="${STACK_DIR:-/opt/ha-stack}"
-DEST="${1:-$STACK_DIR/backup}"
+DEST="$STACK_DIR/backup"
 KEEP="${KEEP:-7}"
-if [ "${1:-}" = "--keep" ]; then KEEP="${2:-7}"; DEST="$STACK_DIR/backup"; fi
-
-case "${1:-}" in
-  --keep) ;;
-  -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
-esac
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep) KEEP="${2:-7}"; shift 2 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) DEST="$1"; shift ;;
+  esac
+done
 
 mkdir -p "$DEST"
 STAMP=$(date '+%Y%m%d-%H%M%S')
 ARCHIVE="$DEST/ha-stack-$STAMP.tar.gz"
+# Write to a temp file first, tighten permissions, then move into place.
+# A failed/interrupted tar must not leave a corrupt archive counted as a
+# backup, and the secret-bearing archive must never briefly inherit the umask.
+TMP_ARCHIVE="$DEST/.ha-stack-$STAMP.tar.gz.tmp"
 
 ITEMS=()
 for item in ha-config matter-hub-data nodered-data mosquitto/config \
@@ -48,8 +54,14 @@ if [ ${#ITEMS[@]} -eq 0 ]; then
 fi
 
 echo "==> 打包 ${#ITEMS[@]} 项到 $ARCHIVE"
-tar czf "$ARCHIVE" -C "$STACK_DIR" "${ITEMS[@]}"
-chmod 600 "$ARCHIVE"
+tar czf "$TMP_ARCHIVE" -C "$STACK_DIR" "${ITEMS[@]}"
+if [ ! -s "$TMP_ARCHIVE" ]; then
+  rm -f "$TMP_ARCHIVE"
+  echo "错误: 归档为空或生成失败（磁盘空间不足或中断）" >&2
+  exit 1
+fi
+chmod 600 "$TMP_ARCHIVE"
+mv -f "$TMP_ARCHIVE" "$ARCHIVE"
 
 SIZE=$(du -h "$ARCHIVE" | cut -f1)
 echo "    完成: $ARCHIVE ($SIZE)"

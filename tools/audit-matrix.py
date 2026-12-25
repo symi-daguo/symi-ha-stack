@@ -223,8 +223,9 @@ REQUIREMENTS = [
                and not re.search(r'\n\s*\[mosquitto\]="1883:1883"',
                                   sh("cat scripts/fix-permissions.sh")))),
     ("FUNC-15", "backup.sh",
-     "归档权限 600（含 HA token）",
-     lambda: has(r'chmod 600 "\$ARCHIVE"', ["scripts/backup.sh"])),
+     "归档权限 600（含 HA token），先落临时文件再原子移动",
+     lambda: (has(r'chmod 600 "\$TMP_ARCHIVE"', ["scripts/backup.sh"])[0]
+               and has(r'mv -f "\$TMP_ARCHIVE" "\$ARCHIVE"', ["scripts/backup.sh"])[0])),
     ("FUNC-16", "backup.sh",
      "支持 --keep N 清理旧归档",
      lambda: (hasf("--keep)", ["scripts/backup.sh"])[0]
@@ -408,7 +409,7 @@ REQUIREMENTS = [
                and not hasf("logs homeassistant --since", ["scripts/healthcheck.sh"])[0])),
     ("HC-02", "scripts/healthcheck.sh",
      "区分'读不到日志'和'无错误'（空日志不能报成正常）",
-     lambda: hasf("读不到 homeassistant 日志", ["scripts/healthcheck.sh"])),
+     lambda: hasf("读不到 $HA_NAME 日志", ["scripts/healthcheck.sh"])),
 
     # ── 第二轮独立审查发现的洞 ──
     ("R2-01", "scripts/sanitize-scan.sh",

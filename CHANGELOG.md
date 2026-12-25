@@ -9,6 +9,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7] — 2026-12-25
+
+Patch release: fixes from an independent audit of the whole stack.
+
+### Fixed
+
+- **`kiri-forward.sh` was never wired into a unit.** The script that installs
+  the `kiri+` FORWARD rules (pitfall 2: containers with no DNS/egress) had no
+  caller in the shipped units. `examples/kiri.service` and
+  `systemd/ha-stack-kiri.service` now call `kiri-forward.sh apply` on
+  `ExecStartPost` and `remove` on `ExecStopPost`, matching
+  `docs/TROUBLESHOOTING.md`. Without this the headline boot fix was inactive
+  on a real reboot.
+- **MQTT password file ownership conflict.** `setup-mqtt.sh` recursively
+  chowned the whole mosquitto directory to uid 1883, which took the plaintext
+  password file away from the installer and made the health check fail to read
+  it back. Only `passwd` (and `data`/`log`) now take broker uid; the plaintext
+  stays installer-owned. The fallback branch chowns the hash file to 1883
+  explicitly. First-run sidecar failures no longer get swallowed by `|| true`;
+  an image-missing failure reports a pull hint, a read-only mount a sudo hint.
+- **Backup archive is written atomically.** `backup.sh` now writes a temp
+  archive, verifies it is non-empty, tightens permissions, then moves it into
+  place; a failed/interrupted tar no longer leaves a corrupt archive counted as
+  a backup, and the secret-bearing archive never briefly inherits the umask.
+  `--keep N` can appear anywhere in the argument list.
+- **Container names derive from `CONTAINER_PREFIX`.** `engine.sh`, `watch.sh`
+  and `healthcheck.sh` previously hardcoded `homeassistant` etc., so the
+  second-stack prefix feature documented in `.env.example` broke detection and
+  made the monitor fall back pointlessly. Names now come from `.env`'s
+  `CONTAINER_PREFIX` (empty prefix keeps the plain names).
+- **Image list has one source of truth.** The four images are read from
+  `docker-compose.yml` by `engine.sh` and `sync-images.sh`; the old hardcoded
+  duplicated lists and the untagged matter-hub reference are gone.
+- **Health gates fail the switch when containers do not come up.** `engine.sh`
+  waited for healthy containers but reported success regardless; both switches
+  now recheck after the wait and return non-zero if fewer than four are healthy.
+- **Installer installs the matching engine unit.** `install.sh` previously
+  installed only the Kiri unit; it now installs the Docker or Kiri main unit
+  for the engine detected, alongside the watch unit.
+
+### Changed
+
+- Pinned images: HA `2026.12.3`, Mosquitto `2.0.23` (fixes
+  CVE-2026-126708 / 126763 / 130491), Node-RED `5.0.12` (was floating
+  `latest`). Matter Hub stays `1.7.18`, the version verified with this stack;
+  the upstream stable line has moved to 2.x and upgrading needs a separate
+  compatibility check.
+- Docs: Kiri wording corrected — upstream latest v0.3.4 (2026-12-22), this
+  repo tested on 0.2.x, 0.3.x unverified; `--mdns-strip-global-ipv6` is
+  documented as unsupported in published 1.x/2.0.7 images; `SECURITY.md`
+  supported versions updated to 1.1.x; README trees list `tools/audit-matrix.py`.
+- `sanitize-scan.sh`: host-path rule also covers `/Volumes/...`; fixed a stray
+  colon in the LAN exclusion regex.
+
 ## [1.1.6] — 2026-11-20
 
 Patch release: what a real reboot found.

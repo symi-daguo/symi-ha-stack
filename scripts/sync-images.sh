@@ -8,16 +8,30 @@
 #   ./sync-images.sh <image>...   # sync specific images
 set -euo pipefail
 
+STACK_DIR="${STACK_DIR:-/opt/ha-stack}"
 KIRI_SOCK="${KIRI_SOCK:-unix:///run/kiri/docker.sock}"
 KIRI_DOCKER="${KIRI_DOCKER:-docker}"
 
-IMAGES=(
-  "ghcr.io/home-assistant/home-assistant:2026.11.1"
-  "eclipse-mosquitto:2.0"
-  "nodered/node-red:latest"
-  "ghcr.io/riddix/home-assistant-matter-hub:1.7.18"
-)
+# Image list comes from docker-compose.yml (the single source of truth);
+# fall back to the repo's examples copy when run from a fresh checkout.
+compose="$STACK_DIR/docker-compose.yml"
+[ -f "$compose" ] || compose="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/examples/docker-compose.yml"
 
+compose_images() {
+  local line img
+  [ -f "$compose" ] || return 0
+  [ -f "$STACK_DIR/.env" ] && { set -a; . "$STACK_DIR/.env" 2>/dev/null; set +a; }
+  while IFS= read -r line; do
+    img=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
+    [ -z "$img" ] && continue
+    img=$(printf '%s' "$img" | sed -E \
+      -e "s|\\$\{MATTER_HUB_VERSION:-[^}]*\}|${MATTER_HUB_VERSION:-1.7.18}|")
+    printf '%s\n' "$img"
+  done < <(grep -E '^[[:space:]]*image:' "$compose")
+}
+
+IMAGES=()
+while IFS= read -r img; do IMAGES+=("$img"); done < <(compose_images)
 [ $# -gt 0 ] && IMAGES=("$@")
 
 for img in "${IMAGES[@]}"; do

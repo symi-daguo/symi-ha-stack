@@ -19,7 +19,7 @@ The state of the existing pieces:
 | Component | Upstream | Status |
 |---|---|---|
 | Matter Hub | [riddix/home-assistant-matter-hub](https://github.com/riddix/home-assistant-matter-hub) | ✅ mature, official image |
-| Kiri engine | [libracoder/kiri](https://github.com/libracoder/kiri) | ⚠️ beta (0.2.x) |
+| Kiri engine | [libracoder/kiri](https://github.com/libracoder/kiri) | ⚠️ beta (upstream v0.3.4; this repo's tested baseline 0.2.x) |
 | HA container orchestration | scattered community compose files | ❌ no production-grade integration |
 
 **The gap is the integration layer.** Running those two together on a small home
@@ -30,7 +30,7 @@ that integration along with **five real boot-crash fixes**.
 
 On a 6.8 GB Ubuntu home server:
 
-| | Docker (snap) | **Kiri 0.2.1** |
+| | Docker (snap) | **Kiri 0.2.x (tested baseline)** |
 |---|---|---|
 | Engine resident memory | 159 MB (dockerd + containerd + 4 shims) | **7 MB** (daemon + init) |
 | Image disk usage | 8.36 GB | **1.04 GB** |
@@ -81,10 +81,11 @@ that apply no profile of their own.
 
 - HA entities are mapped to Matter endpoints automatically, visible in Apple Home
 - **mDNS advertising is pinned to the LAN interface**
-  (`--mdns-network-interface` + `--mdns-strip-global-ipv6`, the upstream fix for
-  #361). Without it Matter writes `docker0`/`br-*`/`kiri*` addresses into its
-  advertisements too, and a controller may pick one it cannot reach — which
-  presents as "device offline".
+  (`--mdns-network-interface`, the upstream fix for #361). Without it Matter
+  writes `docker0`/`br-*`/`kiri*` addresses into its advertisements too, and a
+  controller may pick one it cannot reach — which presents as "device offline".
+  `--mdns-strip-global-ipv6` is not in the published 1.x / 2.0.7 images; only
+  try it when devices show "No Response" and the interface has a global IPv6.
 - Bridge state, pairing code and PIN are persisted and **survive restarts**
 
 ### 4. No cloud dependency
@@ -101,7 +102,7 @@ go2rtc / bluetooth / …) all keep working offline.
 
 - Ubuntu 22.04+ / Debian 12+ (AppArmor, systemd, nftables)
 - Docker + Compose v2
-- Optional: [Kiri 0.2.1+](https://github.com/libracoder/kiri) (to save memory)
+- Optional: [Kiri 0.2.x+](https://github.com/libracoder/kiri) (to save memory; 0.3.x compatibility unverified)
 
 ### 1. Clone and configure
 
@@ -206,7 +207,11 @@ symi-ha-stack/
 │   ├── healthcheck.sh          # one-command health check (9 checks)
 │   ├── sync-images.sh         # Docker → Kiri image sync
 │   └── sanitize-scan.sh        # the sanitisation scan (CI and local runs share it)
-├── tests/fixtures/plant-leaks.sh  # planted leaks for the scanner self-test
+├── tests/
+│   ├── test-shell-logic.sh         # minimal offline shell-logic checks
+│   └── fixtures/plant-leaks.sh     # planted leaks for the scanner self-test
+├── tools/
+│   └── audit-matrix.py         # requirement matrix audit (CI audit gate)
 ├── systemd/
 │   ├── ha-stack.service               # Docker autostart
 │   ├── ha-stack-kiri.service          # Kiri autostart
@@ -246,14 +251,15 @@ fix layer:
 - [Eclipse Mosquitto](https://mosquitto.org/) — MQTT broker
 - [Node-RED](https://nodered.org/) — low-code automation
 
-Kiri is still beta (0.2.x). **Always deploy the automatic fallback** — that is
-exactly what `watch.sh` in this project is for.
+Kiri is still beta: upstream's latest is v0.3.4 (2026-12-22), this repo's tested
+baseline is 0.2.x, and 0.3.x compatibility is unverified. **Always deploy the
+automatic fallback** — that is exactly what `watch.sh` in this project is for.
 
 ---
 
 ## Versioning
 
-Current: **1.1.6**
+Current: **1.1.7**
 
 Semantic versioning from here: patch releases (1.1.x) for fixes and docs,
 minor releases (1.2.0) for features.

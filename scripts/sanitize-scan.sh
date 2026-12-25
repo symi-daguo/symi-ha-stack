@@ -86,9 +86,9 @@ fi
 # A macOS user name may contain a dot, so the name part allows dots too.
 # The example is in the fixture file, which is excluded by name, so this
 # comment does not trip the rule.
-hits=$(git grep -nIE '(^|[^A-Za-z0-9_])/home/[a-z][a-z0-9_.-]*/|/Users/[A-Za-z][A-Za-z0-9_.-]*/' \
+hits=$(git grep -nIE '(^|[^A-Za-z0-9_])/home/[a-z][a-z0-9_.-]*/|/Users/[A-Za-z][A-Za-z0-9_.-]*/|/Volumes/[A-Za-z][A-Za-z0-9_.-]*/' \
   -- . ':!examples/.env.example' ':!tests/fixtures/' 2>/dev/null \
-  | grep -vE '/home/<|/Users/<|your-username|\$HOME' || true)
+  | grep -vE '/home/<|/Users/<|/Volumes/<|your-username|\$HOME' || true)
 if [ -n "$hits" ]; then
   echo "$hits"
   report "host-specific home path committed"
@@ -99,7 +99,7 @@ fi
 #    leak — only concrete addresses are.
 hits=$(git grep -nIE '\b(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9]{1,3}\.[0-9]{1,3}\b' \
   -- . ':!tests/fixtures/' 2>/dev/null \
-  | grep -vE '192\.168\.0\.0/16|172\.16\.0\.0/12|10\.0\.0\.0/8|192\.168\.x': || true)
+  | grep -vE '192\.168\.0\.0/16|172\.16\.0\.0/12|10\.0\.0\.0/8|192\.168\.x' || true)
 if [ -n "$hits" ]; then
   echo "$hits"
   report "private LAN address committed"

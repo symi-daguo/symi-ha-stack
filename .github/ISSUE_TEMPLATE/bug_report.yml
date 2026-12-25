@@ -38,7 +38,7 @@ body:
     attributes:
       label: Engine
       description: Which container engine was running?
-      placeholder: Kiri 0.2.1 / Docker 27.x
+      placeholder: Kiri 0.2.x / Docker 27.x
     validations:
       required: true
 

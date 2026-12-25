@@ -24,6 +24,17 @@ KIRI_DOCKER="${KIRI_DOCKER:-docker}"
 QUIET=0
 [ "${1:-}" = "--quiet" ] && QUIET=1
 
+# Container names derive from CONTAINER_PREFIX in .env (default: plain names).
+PREFIX="${CONTAINER_PREFIX:-}"
+if [ -z "$PREFIX" ] && [ -f "$STACK_DIR/.env" ]; then
+  PREFIX=$(grep -E '^CONTAINER_PREFIX=' "$STACK_DIR/.env" 2>/dev/null | head -1 \
+    | cut -d= -f2- | tr -d '"'"'"'')
+fi
+HA_NAME="${PREFIX}homeassistant"
+MOS_NAME="${PREFIX}mosquitto"
+NR_NAME="${PREFIX}nodered"
+MAT_NAME="${PREFIX}matter-hub"
+
 PROBLEMS=0
 ok()   { [ "$QUIET" = "1" ] || printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad()  { PROBLEMS=$((PROBLEMS+1)); [ "$QUIET" = "1" ] || printf '  \033[31m✗\033[0m %s\n' "$*"; }
@@ -71,14 +82,20 @@ fi
 
 # ── 1. engine ────────────────────────────────────────────────────────────────
 head_ "引擎"
-if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
-  ok "Kiri 在运行"
+if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
+  # Label follows the endpoint that actually answered: a plain Docker host
+  # must not be reported as Kiri.
+  if [ -n "$ENDPOINT" ]; then
+    ok "Kiri 在运行"
+  else
+    ok "Docker 在运行"
+  fi
   ENGINE_MEM=$(ps -eo rss,args --no-headers 2>/dev/null \
     | grep -E '/usr/bin/kiri daemon' | grep -v grep \
     | awk '{s+=$1} END {printf "%.1f", s/1024}')
   [ -n "$ENGINE_MEM" ] && info "引擎内存 ${ENGINE_MEM} MB"
 elif docker info >/dev/null 2>&1 && \
-     docker ps --filter name=^/homeassistant$ --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
+     docker ps --filter name=^/$HA_NAME$ --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
   ok "Docker 在运行"
 else
   bad "没有检测到运行中的 stack"
@@ -86,8 +103,8 @@ fi
 
 # ── 2. containers ────────────────────────────────────────────────────────────
 head_ "容器"
-if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
-  for c in homeassistant nodered matter-hub mosquitto; do
+if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
+  for c in "$HA_NAME" "$NR_NAME" "$MAT_NAME" "$MOS_NAME"; do
     st=$(DC inspect "$c" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null)
     if [ "$st" = "healthy" ]; then
       ok "$c healthy"
@@ -96,7 +113,7 @@ if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
     fi
   done
 else
-  for c in homeassistant nodered matter-hub mosquitto; do
+  for c in "$HA_NAME" "$NR_NAME" "$MAT_NAME" "$MOS_NAME"; do
     st=$(docker inspect "$c" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null)
     if [ "$st" = "healthy" ]; then
       ok "$c healthy"
@@ -129,7 +146,7 @@ for candidate in "$STACK_DIR/mosquitto/config/.ha_mqtt_password" \
 done
 if [ -n "$PWFILE" ]; then
   PW=$(cat "$PWFILE")
-  if DC exec mosquitto mosquitto_pub -h 127.0.0.1 -u "${MQTT_USER:-ha_user}" -P "$PW" \
+  if DC exec "$MOS_NAME" mosquitto_pub -h 127.0.0.1 -u "${MQTT_USER:-ha_user}" -P "$PW" \
        -t 'SYS/healthcheck' -m ping >/dev/null 2>&1; then
     ok "认证发布成功"
   else
@@ -174,10 +191,10 @@ fi
 # ── 7. HA entities ───────────────────────────────────────────────────────────
 head_ "Home Assistant 数据"
 run_ha() {
-  if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
-    DC exec homeassistant "$@"
+  if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
+    DC exec "$HA_NAME" "$@"
   else
-    docker exec homeassistant "$@"
+    docker exec "$HA_NAME" "$@"
   fi
 }
 ENT=$(run_ha python3 -c "
@@ -205,14 +222,14 @@ head_ "日志"
 # time — it never actually read the log at all. --tail works on both
 # engines.
 LOGOUT=""
-if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
-  LOGOUT=$(DC logs homeassistant --tail 2000 2>/dev/null)
+if DC ps --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
+  LOGOUT=$(DC logs "$HA_NAME" --tail 2000 2>/dev/null)
 fi
 if [ -z "$LOGOUT" ]; then
-  LOGOUT=$(docker logs homeassistant --tail 2000 2>/dev/null)
+  LOGOUT=$(docker logs "$HA_NAME" --tail 2000 2>/dev/null)
 fi
 if [ -z "$LOGOUT" ]; then
-  bad "读不到 homeassistant 日志（无法判断是否有 ERROR）"
+  bad "读不到 $HA_NAME 日志（无法判断是否有 ERROR）"
 else
   ERRS=$(printf '%s' "$LOGOUT" | grep -c ' ERROR ' || true)
   if [ "${ERRS:-0}" -eq 0 ]; then

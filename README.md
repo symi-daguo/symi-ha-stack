@@ -19,7 +19,7 @@
 | 组件 | 上游 | 状态 |
 |---|---|---|
 | Matter Hub | [riddix/home-assistant-matter-hub](https://github.com/riddix/home-assistant-matter-hub) | ✅ 成熟，有官方镜像 |
-| Kiri 引擎 | [libracoder/kiri](https://github.com/libracoder/kiri) | ⚠️ beta（0.2.x） |
+| Kiri 引擎 | [libracoder/kiri](https://github.com/libracoder/kiri) | ⚠️ beta（上游 v0.3.4；本仓库实测基线 0.2.x） |
 | HA 容器编排 | 社区零散 compose | ❌ 没有生产级整合 |
 
 **空白在整合层**：把这两者组合起来跑在小型家用服务器上，会撞上一串没人写下来的坑。
@@ -29,7 +29,7 @@
 
 在 6.8 GB 内存的 Ubuntu 家用机上：
 
-| | Docker (snap) | **Kiri 0.2.1** |
+| | Docker (snap) | **Kiri 0.2.x（实测基线）** |
 |---|---|---|
 | 引擎常驻内存 | 159 MB（dockerd + containerd + 4 shim） | **7 MB**（daemon + init） |
 | 镜像磁盘占用 | 8.36 GB | **1.04 GB** |
@@ -74,9 +74,11 @@ Docker 上永远看不到这个 bug**，只有 Kiri 这类不套默认 profile �
 ### 3. Matter 桥接开箱可用
 
 - HA 的实体自动映射成 Matter 端点，Apple Home 直接可见
-- **mDNS 广播限定在局域网网卡**（`--mdns-network-interface` + `--mdns-strip-global-ipv6`，
-  上游 #361 的官方修法）。不限定的话，Matter 会把 `docker0`/`br-*`/`kiri*`
-  等内部网卡的地址也写进广播，控制器可能挑一个它到不了的地址，表现为「设备离线」
+- **mDNS 广播限定在局域网网卡**（`--mdns-network-interface`，上游 #361 的修法）。
+  不限定的话，Matter 会把 `docker0`/`br-*`/`kiri*` 等内部网卡的地址也写进广播，
+  控制器可能挑一个它到不了的地址，表现为「设备离线」。`--mdns-strip-global-ipv6`
+  不在已发布的 1.x / 2.0.7 镜像里，仅在设备显示 No Response 且网卡有全局 IPv6
+  时按文档可选尝试。
 - 桥接状态、配对码、PIN 全部持久化，**重启后不变**
 
 ### 4. 无线上依赖
@@ -92,7 +94,7 @@ HA、MQTT、Node-RED、Matter Hub 全在局域网内。HA 侧现有 13 个集成
 
 - Ubuntu 22.04+ / Debian 12+（AppArmor、systemd、nftables）
 - Docker + Compose v2
-- 可选：[Kiri 0.2.1+](https://github.com/libracoder/kiri)（省内存用）
+- 可选：[Kiri 0.2.x+](https://github.com/libracoder/kiri)（省内存用；0.3.x 兼容性待验证）
 
 ### 1. 克隆并配置
 
@@ -195,7 +197,11 @@ symi-ha-stack/
 │   ├── healthcheck.sh          # 一键体检（9 项检查）
 │   ├── sync-images.sh         # Docker → Kiri 镜像同步
 │   └── sanitize-scan.sh        # 脱敏扫描（CI 与本地共用）
-├── tests/fixtures/plant-leaks.sh  # planted leaks for the scanner self-test
+├── tests/
+│   ├── test-shell-logic.sh         # minimal offline shell-logic checks
+│   └── fixtures/plant-leaks.sh     # planted leaks for the scanner self-test
+├── tools/
+│   └── audit-matrix.py         # 需求矩阵审查（CI audit 闸门）
 ├── systemd/
 │   ├── ha-stack.service               # Docker 版自启
 │   ├── ha-stack-kiri.service          # Kiri 版自启
@@ -234,14 +240,15 @@ symi-ha-stack/
 - [Eclipse Mosquitto](https://mosquitto.org/) —— MQTT broker
 - [Node-RED](https://nodered.org/) —— 低代码自动化
 
-Kiri 目前仍是 beta（0.2.x）。**请务必同时部署自动回落** —— 本项目里的
-`watch.sh` 就是为此存在的。
+Kiri 目前仍是 beta：上游最新 v0.3.4（2026-12-22），本仓库实测基线 0.2.x，
+0.3.x 兼容性待验证。**请务必同时部署自动回落** —— 本项目里的 `watch.sh`
+就是为此存在的。
 
 ---
 
 ## 版本
 
-当前：**1.1.6**
+当前：**1.1.7**
 
 后续按语义化版本迭代：小版本（1.1.x）修 bug 与文档，中版本（1.2.0）加功能。
 

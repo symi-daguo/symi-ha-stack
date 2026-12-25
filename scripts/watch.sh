@@ -19,6 +19,17 @@ KIRI_DOCKER="${KIRI_DOCKER:-docker}"
 INTERVAL="${WATCH_INTERVAL:-300}"
 MAXBAD="${WATCH_MAX_BAD:-3}"
 
+# Container names derive from CONTAINER_PREFIX in .env (default: plain names).
+PREFIX="${CONTAINER_PREFIX:-}"
+if [ -z "$PREFIX" ] && [ -f "$STACK_DIR/.env" ]; then
+  PREFIX=$(grep -E '^CONTAINER_PREFIX=' "$STACK_DIR/.env" 2>/dev/null | head -1 \
+    | cut -d= -f2- | tr -d '"'"'"'')
+fi
+HA_NAME="${PREFIX}homeassistant"
+NR_NAME="${PREFIX}nodered"
+MAT_NAME="${PREFIX}matter-hub"
+MOS_NAME="${PREFIX}mosquitto"
+
 BAD=0
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -46,11 +57,11 @@ while true; do
   #   c) NEITHER has them         → the engine is DEAD. This must count as
   #                                 unhealthy, otherwise the monitor waits
   #                                 forever and the stack never comes back.
-  ha_on_kiri=$(env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -cx homeassistant)
+  ha_on_kiri=$(env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -cx "$HA_NAME")
   # Unset DOCKER_HOST here: when this script runs under a Kiri context the
   # plain docker CLI would try to talk to the Kiri socket and fail.
-  ha_on_docker=$(env -u DOCKER_HOST docker ps --filter name=^/homeassistant$ \
-                 --format '{{.Names}}' 2>/dev/null | grep -cx homeassistant)
+  ha_on_docker=$(env -u DOCKER_HOST docker ps --filter name=^/$HA_NAME$ \
+                 --format '{{.Names}}' 2>/dev/null | grep -cx "$HA_NAME")
 
   if [ "$ha_on_kiri" -eq 0 ]; then
     if [ "$ha_on_docker" -gt 0 ]; then
@@ -62,7 +73,7 @@ while true; do
     unhealthy=" 引擎故障(kiri无容器+docker无容器)"
   else
     unhealthy=""
-    for c in homeassistant nodered matter-hub mosquitto; do
+    for c in "$HA_NAME" "$NR_NAME" "$MAT_NAME" "$MOS_NAME"; do
       st=$(env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" inspect "$c" \
            --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null)
       [ "$st" = "healthy" ] || unhealthy="$unhealthy $c($st)"
@@ -71,7 +82,7 @@ while true; do
 
   eng=$(ps -eo rss,args --no-headers | grep -E '/usr/bin/kiri daemon' | grep -v grep \
         | awk '{s+=$1} END {printf "%.0f", s/1024}')
-  har=$(container_mem_mb homeassistant)
+  har=$(container_mem_mb "$HA_NAME")
 
   # `free` prints localized headers on this machine (Chinese), so matching
   # /^Mem:/ never works. Take the values by line number instead.

@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 1.0.x | ✅ |
+| 1.1.x | ✅ |
 
 ## Reporting a vulnerability
 
@@ -30,7 +30,7 @@ The stack holds a few secrets. Handle them accordingly:
 | Secret | Where | Notes |
 |---|---|---|
 | HA long-lived access token | `.env` → `HAMH_HA_TOKEN` | `.env` is git-ignored; never commit it |
-| MQTT password | `mosquitto/config/.ha_mqtt_password` | mode 0600, owned by uid 1883 |
+| MQTT password | `mosquitto/config/.ha_mqtt_password` | mode 0600, owned by the installer; the broker hash in `passwd` is owned by uid 1883 |
 | Matter pairing code / PIN | Matter Hub Web UI, persisted in `matter-hub-data/` | treat as a local-network credential |
 
 **Never commit**: `.env`, `mosquitto/config/.ha_mqtt_password`, `mosquitto/config/passwd`,

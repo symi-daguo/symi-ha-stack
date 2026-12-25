@@ -162,6 +162,7 @@ jobs:
             "prose.txt:possible credential committed" \
             "homepath.md:host-specific home path committed" \
             "macos.txt:host-specific home path committed" \
+            "volumes.md:host-specific home path committed" \
             "bridgeid.txt:32-hex identifier (bridge id?) committed" \
           ; do
             sample="${pair%%:*}"
@@ -204,6 +205,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/audit-matrix.py
+
+      - name: Shell logic smoke test
+        run: bash tests/test-shell-logic.sh
 
   docs:
     name: Check documentation

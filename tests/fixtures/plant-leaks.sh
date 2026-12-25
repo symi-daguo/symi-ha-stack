@@ -67,6 +67,9 @@ printf 'the log lives at /Users/john.smith/app.log\n' > macos.txt
 # passed.
 printf 'the log lives at /Users/john.smith/app.log\n' > macos.txt
 
+# A macOS /Volumes mount path (external disk / workbuddy mount).
+printf 'the source copy lives at /Volumes/WorkBuddy/projects/config\n' > volumes.md
+
 # The interface name of the machine this repository was developed on.
 # It is hardware information about the author's machine and has no
 # business being in a public repository.

@@ -14,6 +14,8 @@ set -euo pipefail
 STACK_DIR="${STACK_DIR:-/opt/ha-stack}"
 MQTT_USER="${MQTT_USER:-ha_user}"
 CFG="$STACK_DIR/mosquitto/config"
+# Sidecar image used only to run mosquitto_passwd; pinned to match compose.
+MOSQUITTO_IMAGE="${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.23}"
 
 mkdir -p "$CFG" "$STACK_DIR/mosquitto/data" "$STACK_DIR/mosquitto/log"
 
@@ -137,18 +139,26 @@ chmod 600 "$CFG/.ha_mqtt_password"
 #     directory is normally owned by the installing user, so temporarily
 #     widen it and restore it afterwards.
 TMP_PASSWD=$(mktemp)
-trap 'rm -f "$TMP_PASSWD"' EXIT
+TMP_PASSWD_ERR="$TMP_PASSWD.err"
+trap 'rm -f "$TMP_PASSWD" "$TMP_PASSWD_ERR"' EXIT
 : > "$TMP_PASSWD"
 
 DIR_MODE_BEFORE=$(stat -c '%a' "$CFG" 2>/dev/null || echo 755)
 chmod 777 "$CFG" 2>/dev/null || true
 
-"$DOCKER_BIN" run --rm \
+# Run the password-generation sidecar. Do NOT swallow a failure here: an
+# "image not found" or read-only mount must surface a specific hint instead of
+# dropping through to the generic fallback below.
+RUN_ERR=""
+if ! "$DOCKER_BIN" run --rm \
   -e MQTT_USER="$MQTT_USER" -e MQTT_PASS="$PASS" \
   -v "$CFG:/out" \
   --user 1883:1883 \
-  eclipse-mosquitto:2.0 \
-  sh -c 'mosquitto_passwd -b -c /out/passwd.tmp "$MQTT_USER" "$MQTT_PASS"' >/dev/null 2>&1 || true
+  "$MOSQUITTO_IMAGE" \
+  sh -c 'mosquitto_passwd -b -c /out/passwd.tmp "$MQTT_USER" "$MQTT_PASS"' \
+  >/dev/null 2>"$TMP_PASSWD_ERR"; then
+  RUN_ERR=$(cat "$TMP_PASSWD_ERR" 2>/dev/null || true)
+fi
 
 if [ -s "$CFG/passwd.tmp" ]; then
   mv "$CFG/passwd.tmp" "$CFG/passwd"
@@ -157,15 +167,24 @@ else
   # The bind mount may not be writable; capture stdout instead.
   "$DOCKER_BIN" run --rm -i \
     -e MQTT_USER="$MQTT_USER" -e MQTT_PASS="$PASS" \
-    eclipse-mosquitto:2.0 \
-    sh -c 'mosquitto_passwd -b -c /dev/stdout "$MQTT_USER" "$MQTT_PASS"' > "$TMP_PASSWD" 2>/dev/null || true
+    "$MOSQUITTO_IMAGE" \
+    sh -c 'mosquitto_passwd -b -c /dev/stdout "$MQTT_USER" "$MQTT_PASS"' \
+    > "$TMP_PASSWD" 2>>"$TMP_PASSWD_ERR" || true
   if [ ! -s "$TMP_PASSWD" ]; then
     chmod "$DIR_MODE_BEFORE" "$CFG" 2>/dev/null || true
     echo "错误: mosquitto_passwd 没能生成密码文件" >&2
-    echo "提示: 如果 $CFG 目录不可写，用 sudo 重新运行本脚本" >&2
+    if printf '%s' "$RUN_ERR" | grep -qiE 'no such image|manifest|pull|repository'; then
+      echo "提示: 本地缺少 $MOSQUITTO_IMAGE，先 docker pull $MOSQUITTO_IMAGE 后重试" >&2
+    else
+      echo "提示: 如果 $CFG 目录不可写，用 sudo 重新运行本脚本" >&2
+    fi
     exit 1
   fi
   cp "$TMP_PASSWD" "$CFG/passwd"
+  # The fallback branch runs as the installer, so the broker's uid must take
+  # ownership of the hash file explicitly (the bind-mount branch already has
+  # it created by uid 1883 inside the container).
+  chown 1883:1883 "$CFG/passwd" 2>/dev/null || true
 fi
 
 chmod "$DIR_MODE_BEFORE" "$CFG" 2>/dev/null || true
@@ -217,9 +236,11 @@ max_connections -1
 EOF
 chmod 644 "$CFG/mosquitto.conf"
 
-# mosquitto runs as uid 1883 inside the container; the bind-mounted files
-# must be readable by it.
-chown -R 1883:1883 "$STACK_DIR/mosquitto" 2>/dev/null || true
+# mosquitto runs as uid 1883 inside the container; only the broker-owned
+# files take that uid. The plaintext password stays owned by the installer so
+# the health check and the installer can still read it back.
+chown 1883:1883 "$CFG/passwd" 2>/dev/null || true
+chown -R 1883:1883 "$STACK_DIR/mosquitto/data" "$STACK_DIR/mosquitto/log" 2>/dev/null || true
 
 echo "✓ MQTT broker 配置完成"
 echo "  用户名  : $MQTT_USER"

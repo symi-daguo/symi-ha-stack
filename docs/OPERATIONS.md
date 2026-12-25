@@ -164,7 +164,7 @@ docker compose up -d
 
 ```bash
 cd /opt/ha-stack
-sed -i 's|home-assistant:2026.11.1|home-assistant:2026.11.2|' docker-compose.yml
+sed -i 's|home-assistant:2026.12.3|home-assistant:2026.12.4|' docker-compose.yml
 docker compose pull homeassistant
 docker compose up -d homeassistant
 ```

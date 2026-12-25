@@ -12,7 +12,8 @@
 #
 # Requirements:
 #   - Docker:  docker + docker compose (v2)
-#   - Kiri:    kiri >= 0.2.1  →  https://github.com/libracoder/kiri
+#   - Kiri:    kiri 0.2.x (0.3.x compatibility unverified)
+#              → https://github.com/libracoder/kiri
 #              plus a static Docker CLI pointed at the Kiri socket.
 #
 # Environment:
@@ -28,6 +29,34 @@ COMPOSE="$STACK_DIR/docker-compose.yml"
 LOG="$STACK_DIR/engine.log"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$LOG"; }
+
+# Container names derive from CONTAINER_PREFIX in .env (default: plain names).
+PREFIX="${CONTAINER_PREFIX:-}"
+if [ -z "$PREFIX" ] && [ -f "$STACK_DIR/.env" ]; then
+  PREFIX=$(grep -E '^CONTAINER_PREFIX=' "$STACK_DIR/.env" 2>/dev/null | head -1 \
+    | cut -d= -f2- | tr -d '"'"'"'')
+fi
+HA_NAME="${PREFIX}homeassistant"
+MOS_NAME="${PREFIX}mosquitto"
+NR_NAME="${PREFIX}nodered"
+MAT_NAME="${PREFIX}matter-hub"
+
+# The image list comes from docker-compose.yml, the single source of truth.
+# .env values override the compose defaults when present.
+compose_images() {
+  local f="$COMPOSE" line img
+  [ -f "$f" ] || return 0
+  [ -f "$STACK_DIR/.env" ] && { set -a; . "$STACK_DIR/.env" 2>/dev/null; set +a; }
+  while IFS= read -r line; do
+    img=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
+    [ -z "$img" ] && continue
+    img=$(printf '%s' "$img" | sed -E \
+      -e "s|\\$\{MATTER_HUB_VERSION:-[^}]*\}|${MATTER_HUB_VERSION:-1.7.18}|")
+    printf '%s\n' "$img"
+  done < <(grep -E '^[[:space:]]*image:' "$f")
+}
+IMAGES=()
+while IFS= read -r img; do IMAGES+=("$img"); done < <(compose_images)
 
 # Ports every service in this stack binds on the host (host network mode).
 PORTS='1883|9001|8123|1880|8482|5540'
@@ -58,11 +87,7 @@ stop_stray_containers() {
   [ "$engine" = "docker" ] && docker_cmd=(env -u DOCKER_HOST docker)
 
   local img c name
-  for img in \
-    ghcr.io/home-assistant/home-assistant:2026.11.1 \
-    eclipse-mosquitto:2.0 \
-    nodered/node-red:latest \
-    ghcr.io/riddix/home-assistant-matter-hub; do
+  for img in "${IMAGES[@]}"; do
     for c in $("${docker_cmd[@]}" ps -aq --filter "ancestor=$img" 2>/dev/null); do
       name=$("${docker_cmd[@]}" inspect -f '{{.Name}}' "$c" 2>/dev/null | tr -d /)
       case "$name" in
@@ -76,9 +101,9 @@ stop_stray_containers() {
 
 cmd_status() {
   if [ -S "$KIRI_SOCK" ] && \
-     env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
+     env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
     echo "当前引擎: kiri"
-  elif docker ps --filter name=^/homeassistant$ --format '{{.Names}}' 2>/dev/null | grep -qx homeassistant; then
+  elif docker ps --filter name=^/$HA_NAME$ --format '{{.Names}}' 2>/dev/null | grep -qx "$HA_NAME"; then
     echo "当前引擎: docker"
   else
     echo "当前引擎: 无（stack 未运行）"
@@ -119,13 +144,17 @@ cmd_docker() {
   ( cd "$STACK_DIR" && docker compose up -d --no-build ) || return 1
 
   log "[3/3] 等待健康…"
-  local n
+  local n=0
   for _ in $(seq 1 30); do
     n=$(docker ps --filter health=healthy --format '{{.Names}}' 2>/dev/null | wc -l)
     [ "$n" -ge 4 ] && break
     sleep 10
   done
   docker ps --format '  {{.Names}}\t{{.Status}}'
+  if [ "$n" -lt 4 ]; then
+    log "  健康检查未通过：$n/4 个容器 healthy"
+    return 1
+  fi
 }
 
 cmd_kiri() {
@@ -153,11 +182,7 @@ cmd_kiri() {
 
   log "[2/5] 检查 Kiri 镜像是否齐…"
   local img missing=0
-  for img in \
-    ghcr.io/home-assistant/home-assistant:2026.11.1 \
-    eclipse-mosquitto:2.0 \
-    nodered/node-red:latest \
-    ghcr.io/riddix/home-assistant-matter-hub; do
+  for img in "${IMAGES[@]}"; do
     if env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
          | grep -qx "$img"; then
       log "  ok  $img"
@@ -175,7 +200,7 @@ cmd_kiri() {
   ( cd "$STACK_DIR" && env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" compose up -d --no-build ) || return 1
 
   log "[4/5] 等待健康…"
-  local n
+  local n=0
   for _ in $(seq 1 30); do
     n=$(env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --filter health=healthy \
          --format '{{.Names}}' 2>/dev/null | wc -l)
@@ -183,6 +208,10 @@ cmd_kiri() {
     sleep 10
   done
   env "DOCKER_HOST=$KIRI_SOCK" "$KIRI_DOCKER" ps --format '  {{.Names}}\t{{.Status}}'
+  if [ "$n" -lt 4 ]; then
+    log "  健康检查未通过：$n/4 个容器 healthy"
+    return 1
+  fi
 
   log "[5/5] Docker 侧已空 → 停掉空转的 dockerd（省 50-200 MB）…"
   if [ "$(docker ps -aq 2>/dev/null | wc -l)" -eq 0 ]; then
