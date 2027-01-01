@@ -76,12 +76,23 @@ Docker 上永远看不到这个 bug**，只有 Kiri 这类不套默认 profile �
 - HA 的实体自动映射成 Matter 端点，Apple Home 直接可见
 - **mDNS 广播限定在局域网网卡**（`--mdns-network-interface`，上游 #361 的修法）。
   不限定的话，Matter 会把 `docker0`/`br-*`/`kiri*` 等内部网卡的地址也写进广播，
-  控制器可能挑一个它到不了的地址，表现为「设备离线」。`--mdns-strip-global-ipv6`
-  不在已发布的 1.x / 2.0.7 镜像里，仅在设备显示 No Response 且网卡有全局 IPv6
-  时按文档可选尝试。
+  控制器可能挑一个它到不了的地址，表现为「设备离线」。2.2.0 已支持
+  `--mdns-strip-global-ipv6`，仅在设备显示 No Response 且网卡有全局 IPv6
+  时按文档可选启用。
 - 桥接状态、配对码、PIN 全部持久化，**重启后不变**
 
 ### 4. 无线上依赖
+
+### 5. Matter Hub 2.x 局域网访问
+
+Matter Hub 2.2.0 起，Docker/standalone 模式默认只允许本机、Home Assistant
+ingress 和显式白名单地址访问 Web UI/API，其他局域网设备会收到 403。若需要从
+局域网另一台电脑打开 `http://<主机>:8482`，请在 `docker-compose.yml` 的
+`matter-hub.environment` 中配置 `HAMH_HTTP_AUTH_USERNAME` 与
+`HAMH_HTTP_AUTH_PASSWORD`（或通过 `MATTER_HUB_EXTRA_ARGS` 传入
+`--http-ip-whitelist=<网段>`），保存后重启 `matter-hub`。配对、映射和 PIN
+在 2.2.0 升级后保持不变，无需重新配对。
+
 
 HA、MQTT、Node-RED、Matter Hub 全在局域网内。HA 侧现有 13 个集成域
 （WLED / SONOS / Thread / Sun / KNX 自研同步 / go2rtc / bluetooth …）都能离线跑。
@@ -248,7 +259,7 @@ Kiri 目前仍是 beta：上游最新 v0.3.4（2026-12-22），本仓库实测�
 
 ## 版本
 
-当前：**1.1.7**
+当前：**1.1.8**
 
 后续按语义化版本迭代：小版本（1.1.x）修 bug 与文档，中版本（1.2.0）加功能。
 

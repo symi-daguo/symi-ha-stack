@@ -190,7 +190,7 @@ delete and recreate the bridge**.
 
 ```bash
 cd /opt/ha-stack
-sed -i 's|home-assistant:2026.12.3|home-assistant:2026.12.4|' docker-compose.yml
+# current pinned tag is already 2026.12.4; replace with the next release tag when upgrading
 docker compose pull homeassistant
 docker compose up -d homeassistant
 ```
@@ -200,7 +200,7 @@ docker compose up -d homeassistant
 ### Matter Hub
 
 ```bash
-sed -i 's|MATTER_HUB_VERSION=1.7.18|MATTER_HUB_VERSION=1.7.19|' .env
+sed -i 's|MATTER_HUB_VERSION=2.2.0|MATTER_HUB_VERSION=<next-tag>|' .env
 docker compose pull matter-hub
 docker compose up -d matter-hub
 ```

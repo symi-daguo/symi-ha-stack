@@ -25,7 +25,7 @@ compose_images() {
     img=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
     [ -z "$img" ] && continue
     img=$(printf '%s' "$img" | sed -E \
-      -e "s|\\$\{MATTER_HUB_VERSION:-[^}]*\}|${MATTER_HUB_VERSION:-1.7.18}|")
+      -e "s|\\$\{MATTER_HUB_VERSION:-[^}]*\}|${MATTER_HUB_VERSION:-2.2.0}|")
     printf '%s\n' "$img"
   done < <(grep -E '^[[:space:]]*image:' "$compose")
 }

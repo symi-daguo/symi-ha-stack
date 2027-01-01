@@ -27,10 +27,10 @@ images=()
 while IFS= read -r img; do images+=("$img"); done < <(grep -E '^[[:space:]]*image:' \
   examples/docker-compose.yml | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
 [ "${#images[@]}" -eq 4 ] || { echo "✗ expected 4 images, got ${#images[@]}"; fail=1; }
-printf '%s\n' "${images[@]}" | grep -q 'home-assistant:2026.12.3' || { echo "✗ HA tag"; fail=1; }
+printf '%s\n' "${images[@]}" | grep -q 'home-assistant:2026.12.4' || { echo "✗ HA tag"; fail=1; }
 printf '%s\n' "${images[@]}" | grep -q 'eclipse-mosquitto:2.0.23' || { echo "✗ mosquitto tag"; fail=1; }
 printf '%s\n' "${images[@]}" | grep -q 'node-red:5.0.12' || { echo "✗ node-red tag"; fail=1; }
-printf '%s\n' "${images[@]}" | grep -q 'matter-hub:${MATTER_HUB_VERSION:-1.7.18}' \
+printf '%s\n' "${images[@]}" | grep -q 'matter-hub:${MATTER_HUB_VERSION:-2.2.0}' \
   || { echo "✗ matter tag"; fail=1; }
 echo "  ✓ compose images parse with explicit tags"
 

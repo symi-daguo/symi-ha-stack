@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.8] — 2027-01-01
+
+Runtime refresh: bring the pinned stack up to the latest stable upstream
+releases verified on 2027-01-01.
+
+### Changed
+
+- **Home Assistant `2026.12.4`** (was `2026.12.3`) in `examples/docker-compose.yml`.
+- **Matter Hub `2.2.0`** (was `1.7.18`) as the compose default and in
+  `examples/.env.example` / `scripts/engine.sh` / `scripts/sync-images.sh`
+  fallback. Verified the 2.2.0 CLI still accepts both
+  `--mdns-network-interface` and `--mdns-strip-global-ipv6`, and that the image
+  starts with the existing command. Note in README: 2.x restricts LAN UI/API
+  access unless HTTP auth or an IP whitelist is configured.
+- **Kept pinned**: Mosquitto `2.0.23` (official Docker image has no newer
+  published 2.1.x tag; source tags v2.1.4 exist but are not built as the
+  `eclipse-mosquitto` image), Node-RED `5.0.12` (latest stable), Kiri tested
+  baseline `0.2.x` (upstream latest v0.3.4 remains unverified on a real Ubuntu
+  host).
+- Tests updated to assert HA `2026.12.4` and Matter Hub default `2.2.0`.
+
 ## [1.1.7] — 2026-12-25
 
 Patch release: fixes from an independent audit of the whole stack.

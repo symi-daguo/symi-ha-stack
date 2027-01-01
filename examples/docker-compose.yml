@@ -19,7 +19,7 @@ name: ha-stack
 
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.12.3
+    image: ghcr.io/home-assistant/home-assistant:2026.12.4
     container_name: ${CONTAINER_PREFIX}homeassistant
     hostname: home-assistant
     restart: unless-stopped
@@ -135,9 +135,11 @@ services:
 
   matter-hub:
     # 上游官方镜像（https://github.com/riddix/home-assistant-matter-hub）
-    # --mdns-network-interface is supported in this 1.7.x line; the
-    # --mdns-strip-global-ipv6 flag is NOT in the published 1.x / 2.0.7 images.
-    image: ghcr.io/riddix/home-assistant-matter-hub:${MATTER_HUB_VERSION:-1.7.18}
+    # 2.2.0 supports both --mdns-network-interface and --mdns-strip-global-ipv6.
+    # Note: 2.x restricts LAN access to the local machine / whitelist unless
+    # HAMH_HTTP_AUTH_USERNAME + HAMH_HTTP_AUTH_PASSWORD are configured (or the
+    # client address is passed in --http-ip-whitelist). See docs/OPERATIONS.md.
+    image: ghcr.io/riddix/home-assistant-matter-hub:${MATTER_HUB_VERSION:-2.2.0}
     container_name: ${CONTAINER_PREFIX}matter-hub
     hostname: matter-hub
     restart: unless-stopped
@@ -172,11 +174,9 @@ services:
     # controller may pick one it cannot reach.
     #
     # --mdns-strip-global-ipv6 drops the global IPv6 (GUA) from the
-    # advertisement. It exists in upstream master / 2.0.45+ but NOT in the
-    # published 1.x / 2.0.7 images — passing it there makes the container
-    # exit with "Unknown arguments". Enable it only when devices show
-    # "No Response" and your interface carries a GUA address
-    # (see docs/TROUBLESHOOTING.md).
+    # advertisement. It is available in the pinned 2.2.0 image; enable it
+    # when devices show "No Response" and your interface carries a GUA
+    # address (see docs/TROUBLESHOOTING.md).
     command:
       - /bin/sh
       - -c

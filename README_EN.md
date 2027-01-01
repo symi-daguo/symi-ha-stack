@@ -84,11 +84,22 @@ that apply no profile of their own.
   (`--mdns-network-interface`, the upstream fix for #361). Without it Matter
   writes `docker0`/`br-*`/`kiri*` addresses into its advertisements too, and a
   controller may pick one it cannot reach — which presents as "device offline".
-  `--mdns-strip-global-ipv6` is not in the published 1.x / 2.0.7 images; only
-  try it when devices show "No Response" and the interface has a global IPv6.
+  `--mdns-strip-global-ipv6` is available in 2.2.0; enable it only when devices
+  show "No Response" and the interface has a global IPv6.
 - Bridge state, pairing code and PIN are persisted and **survive restarts**
 
 ### 4. No cloud dependency
+
+### 5. Matter Hub 2.x LAN access
+
+Since Matter Hub 2.2.0, Docker/standalone mode answers only localhost, Home
+Assistant ingress and explicitly whitelisted addresses; other LAN clients get
+403. To open `http://<host>:8482` from another computer, set
+`HAMH_HTTP_AUTH_USERNAME` and `HAMH_HTTP_AUTH_PASSWORD` in the
+`matter-hub.environment` block (or pass `--http-ip-whitelist=<cidr>` via
+`MATTER_HUB_EXTRA_ARGS`), then restart `matter-hub`. Pairings, mappings and
+PINs survive the 2.2.0 upgrade without re-pairing.
+
 
 HA, MQTT, Node-RED and Matter Hub all live on the LAN. The 13 integration
 domains already present in HA (WLED / SONOS / Thread / Sun / custom KNX sync /
@@ -259,7 +270,7 @@ automatic fallback** — that is exactly what `watch.sh` in this project is for.
 
 ## Versioning
 
-Current: **1.1.7**
+Current: **1.1.8**
 
 Semantic versioning from here: patch releases (1.1.x) for fixes and docs,
 minor releases (1.2.0) for features.

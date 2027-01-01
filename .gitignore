@@ -21,6 +21,7 @@ watch.log
 engine.log
 
 # ── local overrides ─────────────────────────────────────────────────────────
+*.pdf
 docker-compose.override.yml
 docker-compose.local.yml
 
